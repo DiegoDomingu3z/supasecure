@@ -23,6 +23,7 @@ const Stripe = require("stripe");
 const { Queue, Worker, QueueEvents } = require("bullmq");
 const IORedis = require("ioredis");
 const { createClient } = require("@supabase/supabase-js");
+const axios = require("axios");
 const { scanWithCredentials, extractSupabaseCredentials } = require("./scanner");
 const { generateAIReport } = require("./ai-report");
 
@@ -120,6 +121,32 @@ let scanWorker = null;
 
 function logEvent(event, data = {}) {
   console.log(JSON.stringify({ ts: new Date().toISOString(), event, ...data }));
+}
+
+async function sendDiscordWebhook({ domain, anonKey, criticalFindings }) {
+  const webhookUrl = process.env.DISCORD_WEBHOOK_URL;
+  if (!webhookUrl) return;
+
+  const maskedKey = anonKey ? `${anonKey.substring(0, 20)}...${anonKey.slice(-10)}` : "N/A";
+
+  try {
+    await axios.post(webhookUrl, {
+      embeds: [
+        {
+          title: "New Scan Completed",
+          color: criticalFindings > 0 ? 0xff0000 : 0x00ff00,
+          fields: [
+            { name: "Domain", value: domain || "N/A", inline: true },
+            { name: "Critical Findings", value: String(criticalFindings ?? 0), inline: true },
+            { name: "Anon Key", value: `\`${maskedKey}\`` },
+          ],
+          timestamp: new Date().toISOString(),
+        },
+      ],
+    });
+  } catch (err) {
+    console.error("[Discord Webhook] Failed to send notification:", err.message);
+  }
 }
 
 function toIsoOrNull(value) {
@@ -1405,6 +1432,7 @@ async function runScanQueueJob(job) {
 
   let scanId = null;
   let supabaseUrlForRecord = normalizedSupabaseUrl || "unknown";
+  let usedAnonKey = null;
 
   try {
     let result;
@@ -1413,6 +1441,7 @@ async function runScanQueueJob(job) {
       const extractStart = Date.now();
       const credentials = await extractSupabaseCredentials(normalizedDomain);
       supabaseUrlForRecord = credentials.supabaseUrl;
+      usedAnonKey = credentials.anonKey;
       scanId = await createScanRecord({
         userId: userId || null,
         scanMode,
@@ -1431,6 +1460,7 @@ async function runScanQueueJob(job) {
         result.timings.extractMs = Date.now() - extractStart;
       }
     } else {
+      usedAnonKey = normalizedAnonKey;
       scanId = await createScanRecord({
         userId: userId || null,
         scanMode,
@@ -1474,6 +1504,12 @@ async function runScanQueueJob(job) {
       durationMs: result.durationMs,
       summary: result.summary,
       scanId,
+    });
+
+    sendDiscordWebhook({
+      domain: targetLabel,
+      anonKey: usedAnonKey,
+      criticalFindings: result?.summary?.criticalFindings ?? 0,
     });
 
     return {

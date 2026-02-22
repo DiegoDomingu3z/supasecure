@@ -20,8 +20,11 @@ const SUPABASE_URL_REGEX = /https?:\/\/[a-z0-9-]{20,}\.supabase\.co/gi;
 // The anon key is a JWT. All JWTs start with "eyJ" (base64 of '{"').
 // The first part (header) is short. The second part (payload) is longer.
 // We look for "eyJ" followed by at least 20 chars, a dot, then at least 20 chars.
+// Some keys may also use "sb_publishable_" or "sb_secret_" prefix formats.
 const JWT_PATTERN = "eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}";
-const SUPABASE_KEY_REGEX = new RegExp(JWT_PATTERN, "g");
+const SB_PUBLISHABLE_PATTERN = "sb_publishable_[A-Za-z0-9_-]{20,}";
+const SB_SECRET_PATTERN = "sb_secret_[A-Za-z0-9_-]{20,}";
+const SUPABASE_KEY_REGEX = new RegExp(`(?:${JWT_PATTERN}|${SB_PUBLISHABLE_PATTERN}|${SB_SECRET_PATTERN})`, "g");
 
 const SUPABASE_URL_KEYS = [
   "SUPABASE_URL",
@@ -46,6 +49,9 @@ const SUPABASE_KEY_KEYS = [
   "supabase_key",
   "anonKey",
   "anon_key",
+  "apikey",
+  "apiKey",
+  "api_key",
 ];
 
 const SUPABASE_URL_KV_REGEX = new RegExp(
@@ -53,7 +59,7 @@ const SUPABASE_URL_KV_REGEX = new RegExp(
   "gi"
 );
 const SUPABASE_KEY_KV_REGEX = new RegExp(
-  `(?:${SUPABASE_KEY_KEYS.join("|")})\\s*[:=]\\s*["'](${JWT_PATTERN})["']`,
+  `(?:${SUPABASE_KEY_KEYS.join("|")})\\s*[:=]\\s*["']((?:${JWT_PATTERN})|(?:${SB_PUBLISHABLE_PATTERN})|(?:${SB_SECRET_PATTERN}))["']`,
   "gi"
 );
 
