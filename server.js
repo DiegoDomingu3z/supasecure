@@ -2145,7 +2145,7 @@ app.post("/api/scan", scanLimiter, async (req, res) => {
 
   const targetLabel = scanMode === "manual" ? normalizedSupabaseUrl : normalizedDomain;
 
-  if (isProd && scanMode === "website") {
+  if (!isProd && scanMode === "website") {
     const verified = await isDomainVerified(authUser.id, normalizedDomain);
     if (!verified) {
       return res.status(403).json({
